@@ -5,12 +5,12 @@ namespace JilovanDacianLab7;
 
 public partial class ListEntryPage : ContentPage
 {
-    readonly ShoppingListDatabase database;
+    readonly IShopListService service;
 
-    public ListEntryPage(ShoppingListDatabase database)
+    public ListEntryPage(IShopListService service)
     {
         InitializeComponent();
-        this.database = database;
+        this.service = service;
     }
 
     // Se execută de fiecare dată când pagina devine vizibilă,
@@ -19,13 +19,28 @@ public partial class ListEntryPage : ContentPage
     {
         base.OnAppearing();
 
+        if (Connectivity.Current.NetworkAccess != NetworkAccess.Internet)
+        {
+            await DisplayAlertAsync("Fără conexiune",
+                "Verificați conexiunea la internet.", "OK");
+            return;
+        }
+
         if (!string.IsNullOrEmpty(listSearchBar.Text))
         {
             listSearchBar.Text = string.Empty;
             return;
         }
 
-        await LoadShopListsAsync(listSearchBar.Text);
+        try
+        {
+            collectionView.ItemsSource = await service.GetShopListsAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            await DisplayAlertAsync("Eroare",
+                $"Listele nu au putut fi încărcate: {ex.Message}", "OK");
+        }
     }
 
     async void OnSearchTextChanged(object? sender, TextChangedEventArgs e)
@@ -33,14 +48,28 @@ public partial class ListEntryPage : ContentPage
         await LoadShopListsAsync(e.NewTextValue);
     }
 
+    async void OnRefreshing(object? sender, EventArgs e)
+    {
+        await LoadShopListsAsync(listSearchBar.Text);
+        refreshView.IsRefreshing = false;
+    }
+
     async Task LoadShopListsAsync(string? text)
     {
-        var lists = string.IsNullOrEmpty(text)
-            ? await database.GetShopListsAsync()
-            : await database.SearchShopListsAsync(text);
+        try
+        {
+            var lists = string.IsNullOrEmpty(text)
+                ? await service.GetShopListsAsync()
+                : await service.SearchShopListsAsync(text);
 
-        if (text == listSearchBar.Text)
-            collectionView.ItemsSource = lists;
+            if (text == listSearchBar.Text)
+                collectionView.ItemsSource = lists;
+        }
+        catch (HttpRequestException ex)
+        {
+            await DisplayAlertAsync("Eroare",
+                $"Listele nu au putut fi încărcate: {ex.Message}", "OK");
+        }
     }
 
     async void OnShopListAddedClicked(object? sender, EventArgs e)

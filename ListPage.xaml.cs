@@ -1,4 +1,3 @@
-using SQLite;
 using JilovanDacianLab7.Data;
 using JilovanDacianLab7.Models;
 
@@ -6,12 +5,12 @@ namespace JilovanDacianLab7;
 
 public partial class ListPage : ContentPage, IQueryAttributable
 {
-    readonly ShoppingListDatabase database;
+    readonly IShopListService service;
 
-    public ListPage(ShoppingListDatabase database)
+    public ListPage(IShopListService service)
     {
         InitializeComponent();
-        this.database = database;
+        this.service = service;
     }
 
     // Primește parametrii transmiși prin GoToAsync
@@ -29,10 +28,8 @@ public partial class ListPage : ContentPage, IQueryAttributable
 
         if (string.IsNullOrWhiteSpace(slist.Description))
         {
-            await DisplayAlertAsync(
-                "Date incomplete",
-                "Introduceți descrierea listei de cumpărături.",
-                "OK");
+            await DisplayAlertAsync("Date incomplete",
+                "Introduceți descrierea listei de cumpărături.", "OK");
             return;
         }
 
@@ -48,19 +45,15 @@ public partial class ListPage : ContentPage, IQueryAttributable
         slist.Budget = budget;
 
         slist.Date = DateTime.Now;
-
         try
         {
-            await database.SaveShopListAsync(slist);
+            await service.SaveShopListAsync(slist);
             await Shell.Current.GoToAsync("..");
         }
-        catch (SQLiteException)
+        catch (HttpRequestException ex)
         {
-            // descrierea trebuie să fie unică (atributul [Unique])
-            await DisplayAlertAsync(
-                "Eroare",
-                "Există deja o listă cu această descriere.",
-                "OK");
+            await DisplayAlertAsync("Eroare",
+                $"Lista nu a putut fi salvată: {ex.Message}", "OK");
         }
     }
 
@@ -71,18 +64,22 @@ public partial class ListPage : ContentPage, IQueryAttributable
         // o listă nouă, nesalvată (ID = 0), nu există încă în baza de date
         if (slist.ID != 0)
         {
-            bool confirm = await DisplayAlertAsync(
-                "Confirmare",
-                $"Ștergeți lista „{slist.Description}”?",
-                "Da",
-                "Nu");
-
+            bool confirm = await DisplayAlertAsync("Confirmare",
+                $"Ștergeți lista „{slist.Description}”?", "Da", "Nu");
             if (!confirm)
                 return;
 
-            await database.DeleteShopListAsync(slist);
+            try
+            {
+                await service.DeleteShopListAsync(slist);
+            }
+            catch (HttpRequestException ex)
+            {
+                await DisplayAlertAsync("Eroare",
+                    $"Lista nu a putut fi ștearsă: {ex.Message}", "OK");
+                return;
+            }
         }
-
         await Shell.Current.GoToAsync("..");
     }
 }
